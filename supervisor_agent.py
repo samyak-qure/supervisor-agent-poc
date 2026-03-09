@@ -7,9 +7,11 @@ The joke agent streams internally, but returns the full result.
 
 import asyncio
 import json
+import os
 from datetime import datetime
 
 from ag_ui.core import EventType, RunAgentInput, UserMessage
+from dotenv import load_dotenv
 from openai import AsyncOpenAI
 from pydantic_ai import Agent
 from pydantic_ai.ag_ui import run_ag_ui
@@ -18,8 +20,10 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 
+load_dotenv()
+
 # ============ CONFIGURATION (Replace with your values) ============
-PORTKEY_API_KEY = ""
+PORTKEY_API_KEY = os.getenv("PORTKEY_API_KEY")
 PORTKEY_BASE_URL = "https://api.portkey.ai/v1"
 MODEL_SLUG = "@openrouter-09cb28/google/gemini-2.5-flash"
 WORKER_MCP_URL = "http://localhost:8001/mcp"

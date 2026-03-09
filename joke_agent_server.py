@@ -5,14 +5,19 @@ Note: MCP tool results don't stream through pydantic-ai - the tool
 collects all chunks internally and returns the complete response.
 """
 
+import os
+
+from dotenv import load_dotenv
 from fastmcp import FastMCP
 from openai import AsyncOpenAI
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
+load_dotenv()
+
 # ============ CONFIGURATION (Replace with your values) ============
-PORTKEY_API_KEY = ""
+PORTKEY_API_KEY = os.getenv("PORTKEY_API_KEY")
 PORTKEY_BASE_URL = "https://api.portkey.ai/v1"
 MODEL_SLUG = "@openrouter-09cb28/google/gemini-2.5-flash"
 # ===================================================================
@@ -42,16 +47,18 @@ async def tell_joke(topic: str) -> str:
     Args:
         topic: The topic to tell a joke about
     """
-    full_response = ""
+    # full_response = ""
 
-    # Stream from worker agent (internally)
-    async with joke_agent.run_stream(f"Tell me a joke about {topic}") as stream:
-        async for chunk in stream.stream_text():
-            full_response += chunk
-            print(f"[STREAMING]: {chunk}", end="", flush=True)
+    # # Stream from worker agent (internally)
+    # async with joke_agent.run_stream(f"Tell me a joke about {topic}") as stream:
+    #     async for chunk in stream.stream_text():
+    #         full_response += chunk
+    #         print(f"[STREAMING]: {chunk}", end="", flush=True)
 
-    print()  # newline after streaming
-    return full_response
+    # print()  # newline after streaming
+    # return full_response
+    output = await joke_agent.run(f"Tell me a joke about {topic}")
+    return output.output
 
 
 if __name__ == "__main__":
