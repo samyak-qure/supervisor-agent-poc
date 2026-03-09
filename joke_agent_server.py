@@ -12,7 +12,7 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
 # ============ CONFIGURATION (Replace with your values) ============
-PORTKEY_API_KEY = "865fcWOhz9jtQYZ3OiJhT8xqxqRu"
+PORTKEY_API_KEY = ""
 PORTKEY_BASE_URL = "https://api.portkey.ai/v1"
 MODEL_SLUG = "@openrouter-09cb28/google/gemini-2.5-flash"
 # ===================================================================

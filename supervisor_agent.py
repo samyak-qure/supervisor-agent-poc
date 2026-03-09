@@ -19,7 +19,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 
 # ============ CONFIGURATION (Replace with your values) ============
-PORTKEY_API_KEY = "865fcWOhz9jtQYZ3OiJhT8xqxqRu"
+PORTKEY_API_KEY = ""
 PORTKEY_BASE_URL = "https://api.portkey.ai/v1"
 MODEL_SLUG = "@openrouter-09cb28/google/gemini-2.5-flash"
 WORKER_MCP_URL = "http://localhost:8001/mcp"
@@ -113,7 +113,9 @@ async def main():
 
     # Stream using run_ag_ui
     async with supervisor:
-        async for event_str in run_ag_ui(supervisor, run_input, accept="text/event-stream"):
+        async for event_str in run_ag_ui(
+            supervisor, run_input, accept="text/event-stream"
+        ):
             event = parse_sse_event(event_str)
             if not event:
                 continue
@@ -140,7 +142,9 @@ async def main():
                 tool_name = event.get("toolCallName")
                 tool_names[tool_id] = tool_name
                 tool_args_buffers[tool_id] = []
-                print_event("TOOL_CALL_START", f"{tool_name} (id={tool_id[:8]}...)", "yellow")
+                print_event(
+                    "TOOL_CALL_START", f"{tool_name} (id={tool_id[:8]}...)", "yellow"
+                )
 
             elif event_type == EventType.TOOL_CALL_ARGS:
                 # Buffer args - don't print yet
