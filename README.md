@@ -1,115 +1,139 @@
-# Supervisor Agent POC - MCP Streaming with AG-UI
+# Supervisor Agent POC
 
-Demonstrates **true MCP streaming** with **AG-UI protocol** output.
+A supervisor agent that delegates work to MCP-based worker agents and streams results back as **Server-Sent Events (SSE)** using the **AG-UI protocol**.
+
+Built with FastAPI, Pydantic AI, and FastMCP.
 
 ## Architecture
 
 ```
-User
+Client (curl / browser / frontend)
+  │
+  │  POST /chat  {"message": "..."}
   │
   ▼
-Supervisor Agent (Pydantic AI + run_ag_ui)
+Supervisor Agent (FastAPI + Pydantic AI)      :8000
   │
-  │  AG-UI events: RUN_STARTED, TEXT_MESSAGE_*, TOOL_CALL_*, etc.
+  │  SSE stream of AG-UI events
+  │  (RUN_STARTED, TEXT_MESSAGE_*, TOOL_CALL_*, etc.)
   │
-  │  MCP tool call via MCPServerStreamableHTTP
+  │  MCP tool call via Streamable HTTP
   ▼
-MCP Server (FastMCP, streamable-http)
+Joke Agent MCP Server (FastMCP)               :8001
   │
   ▼
-Worker Agent (Joke Agent)
+Worker Agent (Pydantic AI)
   │
-  ├─ yield {"type": "progress", "chunk": "..."}
-  ├─ yield {"type": "progress", "chunk": "..."}
   ▼
-Streams through MCP → TOOL_CALL_RESULT
-```
-
-## Key Patterns
-
-**Worker MCP Tool (yields to stream):**
-```python
-@mcp.tool()
-async def tell_joke(topic: str):
-    async with worker_agent.run_stream(...) as stream:
-        async for chunk in stream.stream_text():
-            yield {"type": "progress", "chunk": chunk}
-    yield {"type": "done"}
-```
-
-**Supervisor using run_ag_ui:**
-```python
-run_input = RunAgentInput(
-    thread_id="demo-thread",
-    run_id="demo-run",
-    messages=[UserMessage(id="msg-1", content=user_message)],
-)
-
-async for event_str in run_ag_ui(supervisor, run_input, accept="text/event-stream"):
-    event = parse_sse_event(event_str)
-    # Handle AG-UI events...
+LLM (Gemini via Portkey)
 ```
 
 ## Setup
 
-Configure in both files:
-```python
-PORTKEY_API_KEY = "your-key"
-PORTKEY_BASE_URL = "https://api.portkey.ai/v1"
-MODEL_SLUG = "google/gemini-2.5-flash"
+### Prerequisites
+
+- Python 3.12+
+- [uv](https://docs.astral.sh/uv/)
+
+### Install dependencies
+
+```bash
+uv sync
+```
+
+### Configure environment
+
+Create a `.env` file:
+
+```
+PORTKEY_API_KEY=your-portkey-api-key
 ```
 
 ## Run
 
-**Terminal 1 - Worker MCP Server:**
+**Terminal 1 — Start the worker MCP server:**
+
 ```bash
-python poc/joke_agent_server.py
+python joke_agent_server.py
+# Listening on http://localhost:8001/mcp
 ```
 
-**Terminal 2 - Supervisor:**
+**Terminal 2 — Start the supervisor FastAPI server:**
+
 ```bash
-python poc/supervisor_agent.py
+python supervisor_agent.py
+# Listening on http://localhost:8000
 ```
 
-## Expected Output
+## API
 
-```
-============================================================
-SUPERVISOR AGENT - AG-UI STREAMING POC
-============================================================
+### `POST /chat`
 
-USER: Tell me a joke about programming
+Send a message and receive an SSE stream of AG-UI events.
 
-------------------------------------------------------------
-AG-UI EVENT STREAM:
-------------------------------------------------------------
+**Request body:**
 
-[12:34:56.100] RUN_STARTED: thread=demo-thread
-[12:34:56.200] TOOL_CALL_START: tell_joke (id=abc123...)
-[12:34:56.800] TOOL_CALL_ARGS: {"topic": "programming"}
-[12:34:56.801] TOOL_CALL_END: tell_joke
-[12:34:57.500] TOOL_RESULT: tell_joke:
-[{"type": "progress", "chunk": "Why"}, {"type": "progress", "chunk": " do"}...]
-[12:34:57.600] TEXT_MESSAGE_START: role=assistant
-That's a classic programmer joke!
-[12:34:57.800] TEXT_MESSAGE_END:
-[12:34:57.801] RUN_FINISHED:
+| Field       | Type   | Default            | Description          |
+|-------------|--------|--------------------|----------------------|
+| `message`   | string | *(required)*       | The user message     |
+| `thread_id` | string | `"default-thread"` | Conversation thread  |
 
-------------------------------------------------------------
-[12:34:57.802] DEMO_COMPLETE: Supervisor finished
-============================================================
+**Example:**
+
+```bash
+curl -N -X POST http://localhost:8000/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Tell me a joke about programming"}'
 ```
 
-## AG-UI Events
+**Response** — an SSE stream of AG-UI events:
 
-| Event | Description |
-|-------|-------------|
-| `RUN_STARTED` | Agent run begins |
-| `TEXT_MESSAGE_START` | Assistant message begins |
-| `TEXT_MESSAGE_CONTENT` | Streamed text chunks |
-| `TEXT_MESSAGE_END` | Assistant message ends |
-| `TOOL_CALL_START` | Tool invocation begins |
-| `TOOL_CALL_ARGS` | Buffered, emitted at end |
-| `TOOL_CALL_END` | Tool call complete |
-| `TOOL_CALL_RESULT` | Result from MCP tool |
-| `RUN_FINISHED` | Agent run complete |
+```
+data: {"type":"RUN_STARTED","threadId":"default-thread","runId":"run-a1b2c3d4"}
+
+data: {"type":"TOOL_CALL_START","toolCallId":"...","toolCallName":"tell_joke"}
+
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"...","delta":"{\"topic\":\"programming\"}"}
+
+data: {"type":"TOOL_CALL_END","toolCallId":"..."}
+
+data: {"type":"TOOL_CALL_RESULT","toolCallId":"...","content":"Why do programmers..."}
+
+data: {"type":"TEXT_MESSAGE_START","messageId":"...","role":"assistant"}
+
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"...","delta":"Here's a"}
+
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"...","delta":" joke for you..."}
+
+data: {"type":"TEXT_MESSAGE_END","messageId":"..."}
+
+data: {"type":"RUN_FINISHED","threadId":"default-thread","runId":"run-a1b2c3d4"}
+```
+
+### `GET /health`
+
+Returns `{"status": "ok"}`.
+
+## AG-UI Event Types
+
+| Event                  | Description                    |
+|------------------------|--------------------------------|
+| `RUN_STARTED`          | Agent run begins               |
+| `TEXT_MESSAGE_START`   | Assistant message begins       |
+| `TEXT_MESSAGE_CONTENT` | Streamed text chunk            |
+| `TEXT_MESSAGE_END`     | Assistant message ends         |
+| `TOOL_CALL_START`      | Tool invocation begins         |
+| `TOOL_CALL_ARGS`       | Tool arguments (streamed)      |
+| `TOOL_CALL_END`        | Tool call complete             |
+| `TOOL_CALL_RESULT`     | Result returned from MCP tool  |
+| `RUN_FINISHED`         | Agent run complete             |
+| `RUN_ERROR`            | Agent run failed               |
+
+## Project Structure
+
+```
+├── supervisor_agent.py    # FastAPI app — supervisor with SSE streaming
+├── joke_agent_server.py   # FastMCP server — joke worker agent
+├── pyproject.toml
+└── .env                   # PORTKEY_API_KEY
+```
